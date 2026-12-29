@@ -1,0 +1,66 @@
+' Converts every STEP file in a folder to native SOLIDWORKS files.
+' Parts become .SLDPRT and assemblies become .SLDASM, in a "solidworks" subfolder.
+'
+' Before running: Tools > Options > System Options > Import,
+' and clear "Enable 3D Interconnect". Otherwise the files stay linked to the STEP.
+'
+' To run: Tools > Macro > New, save it anywhere, replace everything in the
+' editor with this text, then press F5 and paste the folder path when asked.
+
+Option Explicit
+
+Sub main()
+    Dim swApp As Object, model As Object, importData As Object
+    Dim folder As String, f As String, outDir As String, outName As String
+    Dim names As New Collection, item As Variant
+    Dim errs As Long, warns As Long, ok As Boolean
+    Dim done As Long, failed As String
+
+    Set swApp = Application.SldWorks
+    folder = InputBox("Folder that holds the .step files:", "STEP to SOLIDWORKS")
+    If folder = "" Then Exit Sub
+    If Right(folder, 1) <> "\" Then folder = folder & "\"
+
+    f = Dir(folder & "*.step")
+    Do While f <> ""
+        names.Add f
+        f = Dir
+    Loop
+    If names.Count = 0 Then
+        MsgBox "No .step files in " & folder
+        Exit Sub
+    End If
+
+    outDir = folder & "solidworks\"
+    If Dir(outDir, vbDirectory) = "" Then MkDir outDir
+
+    For Each item In names
+        errs = 0: warns = 0: ok = False
+        Set model = Nothing
+        Set importData = swApp.GetImportFileData(folder & item)
+        Set model = swApp.LoadFile4(folder & item, "r", importData, errs)
+        If Not model Is Nothing Then
+            outName = outDir & Left(item, InStrRev(item, ".") - 1)
+            ' GetType: 1 = part, 2 = assembly
+            If model.GetType = 2 Then
+                outName = outName & ".SLDASM"
+            Else
+                outName = outName & ".SLDPRT"
+            End If
+            ' 0 = current version, 1 = save silently
+            ok = model.Extension.SaveAs(outName, 0, 1, Nothing, errs, warns)
+            swApp.CloseDoc model.GetTitle
+        End If
+        If ok Then
+            done = done + 1
+        Else
+            failed = failed & vbCrLf & item
+        End If
+    Next item
+
+    If failed = "" Then
+        MsgBox done & " files saved in " & outDir
+    Else
+        MsgBox done & " files saved in " & outDir & vbCrLf & "Not converted:" & failed
+    End If
+End Sub
